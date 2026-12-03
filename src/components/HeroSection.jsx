@@ -3,77 +3,31 @@ import { getGardenTier, getNextTierUnlock } from "../data/gardenTiers";
 import { QUESTIONS } from "../data/questions";
 import { getLatestEntry } from "../utils/localStorage";
 
-function HeroSection({
-  onStartCheckin,
-  onViewGarden,
-  totalPoints = 0,
-  gardenSettings,
-  onUpdateGardenSettings,
-}) {
+export default function HeroSection({ onStartCheckin, onViewGarden, totalPoints = 0, gardenSettings, onUpdateGardenSettings }) {
   const latest = getLatestEntry();
-  const scores =
-    latest?.treeScores ??
-    Object.fromEntries(QUESTIONS.map((question) => [question.id, 55]));
-  const tier = getGardenTier(totalPoints);
+  const scores = latest?.treeScores ?? Object.fromEntries(QUESTIONS.map(question => [question.id, 70]));
   const nextUnlock = getNextTierUnlock(totalPoints);
-
-  return (
-    <div className="max-w-3xl mx-auto px-6 pt-20 pb-16 text-center">
-      <div className="inline-block rounded-3xl border border-green-200 bg-white/65 px-10 py-6 mb-10 backdrop-blur">
-        <p className="text-xl font-semibold leading-loose text-green-900" dir="rtl">
-          ﴿ إِنَّ اللَّهَ لَا يُغَيِّرُ مَا بِقَوْمٍ حَتَّىٰ يُغَيِّرُوا مَا بِأَنْفُسِهِمْ ﴾ [الرعد: 11]
-        </p>
+  return <section className="garden-hero" aria-labelledby="hero-title">
+    <div className="hero-copy">
+      <p className="hero-eyebrow"><span aria-hidden="true">✦</span> A small daily ritual</p>
+      <h1 id="hero-title">A little space<br />to <em>grow.</em></h1>
+      <p className="hero-description">Check in with yourself, then let your garden take shape. Small reflections, a daily word puzzle, and a moment to breathe.</p>
+      <div className="hero-actions">
+        <button className="primary-action" onClick={onStartCheckin}>{latest ? "Check in again" : "Plant your first check-in"}<span aria-hidden="true">↗</span></button>
+        <button className="secondary-action" onClick={onViewGarden}>Explore my garden <span aria-hidden="true">→</span></button>
       </div>
-
-      <div className="mb-6 inline-flex flex-wrap items-center justify-center gap-3 rounded-full border border-green-100 bg-white/70 px-5 py-2 text-sm font-semibold text-green-900 backdrop-blur">
-        <span>Garden points: {totalPoints}</span>
-        <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-        <span>Tier {tier}</span>
-        {nextUnlock ? (
-          <>
-            <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-            <span>Next: {nextUnlock.label}</span>
-          </>
-        ) : null}
-      </div>
-
-      <h1
-        className="mb-5 font-extrabold leading-none text-green-900"
-        style={{ fontSize: "clamp(42px, 6vw, 72px)", letterSpacing: "-2px" }}
-      >
-        Burnout <span className="text-green-600">Garden</span>
-      </h1>
-
-      <p className="mx-auto mb-12 max-w-2xl text-base leading-relaxed text-green-800 md:text-lg">
-        Check in with yourself, tend your tree, and return each day for a small letter puzzle that unlocks new life in the garden.
-      </p>
-
-      <div className="mb-12 flex justify-center">
-        <MainTree
-          scores={scores}
-          totalPoints={totalPoints}
-          gardenSettings={gardenSettings}
-          onUpdateGardenSettings={onUpdateGardenSettings}
-          showRewards
-        />
-      </div>
-
-      <div className="flex flex-wrap justify-center gap-4">
-        <button
-          onClick={onStartCheckin}
-          className="cursor-pointer rounded-full bg-green-600 px-10 py-4 text-base font-semibold text-white shadow-lg shadow-green-200 transition-all hover:-translate-y-0.5 hover:bg-green-800"
-        >
-          Start Today&apos;s Check-in 🌱
-        </button>
-        <button
-          onClick={onViewGarden}
-          className="cursor-pointer rounded-full border-2 border-green-600 px-8 py-3.5 text-base font-semibold text-green-600 transition-all hover:bg-green-50"
-        >
-          View My Garden
-        </button>
-      </div>
+      <p className="hero-privacy"><span aria-hidden="true">◈</span> No account. Your journal stays on this device.</p>
+      <blockquote className="hero-quote" lang="ar" dir="rtl">﴿ إِنَّ اللَّهَ لَا يُغَيِّرُ مَا بِقَوْمٍ حَتَّىٰ يُغَيِّرُوا مَا بِأَنْفُسِهِمْ ﴾<cite>الرعد: ١١</cite></blockquote>
     </div>
-  );
+    <div className="hero-garden">
+      <div className="garden-frame">
+        <div className="garden-frame-top"><span><i aria-hidden="true" /> Your quiet corner</span><span>GARDEN / 01</span></div>
+        <div className="garden-orbit" aria-hidden="true" />
+        <MainTree scores={scores} totalPoints={totalPoints} gardenSettings={gardenSettings}
+          onUpdateGardenSettings={onUpdateGardenSettings} showRewards />
+        <div className="garden-frame-bottom"><span>{latest ? "Shaped by your latest reflection" : "Every day is a fresh beginning"}</span><span aria-hidden="true">✳</span></div>
+      </div>
+      <div className="garden-progress-strip"><span><strong>{totalPoints}</strong> garden points</span><span>Tier <strong>{getGardenTier(totalPoints)}</strong></span><span>{nextUnlock ? "Next: " + nextUnlock.label : "Your garden is flourishing"}</span></div>
+    </div>
+  </section>;
 }
-
-export default HeroSection;

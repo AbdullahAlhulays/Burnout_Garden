@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { useDialog } from "../hooks/useDialog";
 import { QUESTIONS } from "../data/questions";
 import { scoresToArray } from "../data/scoring";
 import { drawTree, getBranchTipPosition, drawWateringCan } from "../utils/treeDrawing";
 
 function WateringCanOverlay({ treeScores, onFinish }) {
+  const dialogRef = useDialog(true, completeWatering);
   const canvasRef = useRef(null);
   const rafRef = useRef(0);
   const finishTimeoutRef = useRef(0);
@@ -219,7 +221,8 @@ function WateringCanOverlay({ treeScores, onFinish }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-start overflow-hidden pt-12"
+      className="watering-overlay fixed inset-0 z-50 flex flex-col items-center justify-start overflow-auto pt-12"
+      ref={dialogRef} role="dialog" aria-modal="true" aria-label="Tending your garden" tabIndex={-1}
       style={{ background: "rgba(6,20,10,.92)", backdropFilter: "blur(6px)" }}
     >
       <button
@@ -237,11 +240,12 @@ function WateringCanOverlay({ treeScores, onFinish }) {
         </p>
       </div>
 
-      <div className="flex w-full max-w-3xl items-start justify-center gap-5 px-4">
+      <div className="watering-layout flex w-full max-w-3xl items-start justify-center gap-5 px-4">
         <canvas
           ref={canvasRef}
           width={480}
           height={370}
+          aria-hidden="true"
           className="flex-shrink-0 rounded-2xl"
           style={{ background: "rgba(255,255,255,.03)" }}
         />

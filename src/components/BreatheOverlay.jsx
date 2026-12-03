@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useDialog } from "../hooks/useDialog";
 import MainTree from "./MainTree";
 import { getLatestEntry } from "../utils/localStorage";
 
@@ -24,6 +25,7 @@ function getBreathMoment(elapsedMs) {
 }
 
 function BreatheOverlay({ open, onClose, weatherMood = "thriving" }) {
+  const dialogRef = useDialog(open, onClose);
   const latestEntry = useMemo(() => getLatestEntry(), [open]);
   const [elapsed, setElapsed] = useState(0);
 
@@ -34,6 +36,7 @@ function BreatheOverlay({ open, onClose, weatherMood = "thriving" }) {
     }
 
     const startedAt = Date.now();
+    let finishTimeout;
 
     const interval = window.setInterval(() => {
       const nextElapsed = Date.now() - startedAt;
@@ -41,14 +44,14 @@ function BreatheOverlay({ open, onClose, weatherMood = "thriving" }) {
       if (nextElapsed >= TOTAL_DURATION_MS) {
         setElapsed(TOTAL_DURATION_MS);
         window.clearInterval(interval);
-        window.setTimeout(onClose, 350);
+        finishTimeout = window.setTimeout(onClose, 350);
         return;
       }
 
       setElapsed(nextElapsed);
     }, 120);
 
-    return () => window.clearInterval(interval);
+    return () => { window.clearInterval(interval); window.clearTimeout(finishTimeout); };
   }, [open, onClose]);
 
   useEffect(() => {
@@ -69,7 +72,7 @@ function BreatheOverlay({ open, onClose, weatherMood = "thriving" }) {
   const progress = Math.min(100, (elapsed / TOTAL_DURATION_MS) * 100);
 
   return (
-    <div className={`breathe-overlay weather-${weatherMood}`}>
+    <div className={`breathe-overlay weather-${weatherMood}`} ref={dialogRef} role="dialog" aria-modal="true" aria-label="Breathing break" tabIndex={-1}>
       <button
         type="button"
         className="breathe-close"

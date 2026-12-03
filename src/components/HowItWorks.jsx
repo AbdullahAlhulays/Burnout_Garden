@@ -2,7 +2,7 @@ const HOW_IT_WORKS_CARDS = [
   {
     icon: "📋",
     title: "Daily Check-in",
-    description: "Answer 12 short burnout questions each day using a simple 0 to 5 scale.",
+    description: "Notice how your day felt with 12 simple reflection questions.",
   },
   {
     icon: "🍃",
@@ -19,7 +19,7 @@ const HOW_IT_WORKS_CARDS = [
 function HowItWorks() {
   return (
     <div className="bg-white/55 px-6 py-16 text-center">
-      <h2 className="mb-10 text-2xl font-bold text-green-900">How It Works</h2>
+      <h2 className="mb-10 text-2xl font-bold text-green-900">Make room for the small things</h2>
       <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5 md:grid-cols-3">
         {HOW_IT_WORKS_CARDS.map((card) => (
           <div

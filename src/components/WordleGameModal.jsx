@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialog } from "../hooks/useDialog";
 import { GardenTierPreview } from "./GardenRewardsLayer";
 import { getGardenTier, getNextTierUnlock } from "../data/gardenTiers";
 import {
@@ -164,6 +165,7 @@ function WordleGameModal({ open, onClose, onProgressChange }) {
   const [currentGuess, setCurrentGuess] = useState("");
   const [notice, setNotice] = useState("");
   const [showHelp, setShowHelp] = useState(false);
+  const dialogRef = useDialog(open, () => showHelp ? setShowHelp(false) : onClose(), showHelp);
   const inputRef = useRef(null);
 
   // Re-read progress whenever the modal opens or the game state changes.
@@ -188,7 +190,7 @@ function WordleGameModal({ open, onClose, onProgressChange }) {
 
   useEffect(() => {
     if (!open || !gameState || showHelp) return;
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   }, [open, gameState, showHelp]);
 
   if (!open) return null;
@@ -201,7 +203,7 @@ function WordleGameModal({ open, onClose, onProgressChange }) {
 
   // Re-focus the text input after virtual keyboard interactions.
   function focusInputSoon() {
-    window.setTimeout(() => inputRef.current?.focus(), 0);
+    window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
   }
 
   // ── Game actions ──────────────────────────────
@@ -375,9 +377,10 @@ function WordleGameModal({ open, onClose, onProgressChange }) {
   return (
     <div
       className="wordle-modal-backdrop"
+      ref={dialogRef} role="dialog" aria-modal="true" aria-label={showHelp ? "Puzzle instructions" : "Daily garden puzzle"} tabIndex={-1}
       onClick={showHelp ? undefined : onClose}
     >
-      <div className="wordle-modal" onClick={(event) => event.stopPropagation()}>
+      <div className="wordle-modal" inert={showHelp ? "" : undefined} onClick={(event) => event.stopPropagation()}>
         {/* ── Header ── */}
         <div className="wordle-modal-header">
           <div>
@@ -477,6 +480,7 @@ function WordleGameModal({ open, onClose, onProgressChange }) {
               <input
                 ref={inputRef}
                 type="text"
+                aria-label="Your word guess"
                 value={currentGuess.toUpperCase()}
                 onChange={handleInputChange}
                 onKeyDown={handleInputKeyDown}
@@ -496,7 +500,7 @@ function WordleGameModal({ open, onClose, onProgressChange }) {
               </button>
             </form>
 
-            {notice ? <p className="wordle-notice">{notice}</p> : null}
+            {notice ? <p className="wordle-notice" role="status">{notice}</p> : null}
 
             <WordleKeyboard
               guesses={guesses}

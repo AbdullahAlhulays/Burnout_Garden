@@ -1,4 +1,4 @@
-import { QUESTIONS } from "./questions";
+import { QUESTIONS } from "./questions.js";
 
 const MAX_ANSWER_SCORE = 5;
 const MAX_TOTAL_SCORE = QUESTIONS.length * MAX_ANSWER_SCORE;
@@ -36,8 +36,13 @@ const CATEGORY_GROUPS = {
   },
 };
 
+function normalizeAnswer(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(0, Math.min(MAX_ANSWER_SCORE, number)) : 0;
+}
+
 function getQuestionBurnoutScore(answerValue) {
-  const raw = Number(answerValue ?? 0);
+  const raw = normalizeAnswer(answerValue);
   return Math.round((raw / MAX_ANSWER_SCORE) * 100);
 }
 
@@ -55,7 +60,7 @@ function computeTreeScores(scores) {
   const treeScores = {};
 
   Object.entries(scores).forEach(([key, value]) => {
-    treeScores[key] = 100 - value;
+    treeScores[key] = 100 - (Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0);
   });
 
   return treeScores;
@@ -63,7 +68,7 @@ function computeTreeScores(scores) {
 
 function calculateCategoryPercentage(answers, group) {
   const categoryScore = group.questionIds.reduce(
-    (sum, id) => sum + Number(answers[id] ?? 0),
+    (sum, id) => sum + normalizeAnswer(answers[id]),
     0
   );
 
@@ -75,7 +80,7 @@ function calculateCategoryPercentage(answers, group) {
 
 function calculateBurnoutResult(answers) {
   const totalScore = QUESTIONS.reduce(
-    (sum, question) => sum + Number(answers[question.id] ?? 0),
+    (sum, question) => sum + normalizeAnswer(answers[question.id]),
     0
   );
 
@@ -134,7 +139,7 @@ function calculateBurnoutResult(answers) {
 }
 
 function getOverallScore(scores) {
-  const values = Object.values(scores);
+  const values = Object.values(scores).filter(Number.isFinite).map(value => Math.max(0, Math.min(100, value)));
   if (!values.length) return 0;
 
   return Math.round(
@@ -143,11 +148,11 @@ function getOverallScore(scores) {
 }
 
 function getBurnoutLevel(score) {
-  if (score <= 20) return { text: "Very Low", color: "#2f8f56" };
-  if (score <= 40) return { text: "Mild", color: "#6aa84f" };
+  if (score <= 20) return { text: "Very light", color: "#2f8f56" };
+  if (score <= 40) return { text: "Light", color: "#6aa84f" };
   if (score <= 60) return { text: "Moderate", color: "#d48a10" };
   if (score <= 80) return { text: "High", color: "#d35400" };
-  return { text: "Severe", color: "#c0392b" };
+  return { text: "Very high", color: "#c0392b" };
 }
 
 function getHealthLabel(score) {

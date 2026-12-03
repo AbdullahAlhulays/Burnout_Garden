@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import Chart from "chart.js/auto";
 import { QUESTIONS } from "../data/questions";
 import {
   calculateBurnoutResult,
@@ -6,8 +7,7 @@ import {
 } from "../data/scoring";
 import { getLastSevenDays } from "../utils/localStorage";
 import {
-  buildBurnoutPayload,
-  FALLBACK_RECOMMENDATIONS,
+  getLocalRecommendations,
 } from "../utils/recommendations";
 
 const CAT_CHART_COLORS = {
@@ -31,9 +31,12 @@ function WeeklySummary() {
   const barRef = useRef(null);
   const radarRef = useRef(null);
   const charts = useRef([]);
-  const [gptRecommendations, setGptRecommendations] = useState(FALLBACK_RECOMMENDATIONS);
+  const [gptRecommendations, setGptRecommendations] = useState([]);
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsError, setRecommendationsError] = useState("");
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [source, setSource] = useState("local");
+  const requestRef = useRef(null);
 
   const { avgScores, avgAnswers, avgOverall } = useMemo(() => {
     if (!entries.length) {
@@ -67,11 +70,10 @@ function WeeklySummary() {
     };
   }, [entries]);
 
-  const burnoutPayload = useMemo(() => buildBurnoutPayload(avgScores), [avgScores]);
-  const payloadKey = useMemo(() => burnoutPayload.join("|"), [burnoutPayload]);
+  const payloadKey = JSON.stringify(avgScores);
 
   useEffect(() => {
-    if (!entries.length || !window.Chart) return;
+    if (!entries.length) return;
 
     charts.current.forEach((chart) => {
       try {
@@ -81,7 +83,7 @@ function WeeklySummary() {
     charts.current = [];
 
     const labels = entries.map((entry) =>
-      new Date(entry.date).toLocaleDateString("en-GB", {
+      new Date(entry.date + "T12:00:00").toLocaleDateString("en-GB", {
         weekday: "short",
         day: "numeric",
       })
@@ -89,7 +91,7 @@ function WeeklySummary() {
 
     function addChart(ref, config) {
       if (!ref.current) return;
-      charts.current.push(new window.Chart(ref.current, config));
+      charts.current.push(new Chart(ref.current, config));
     }
 
     addChart(lineRef, {
@@ -98,7 +100,7 @@ function WeeklySummary() {
         labels,
         datasets: [
           {
-            label: "Burnout Rate",
+            label: "Reflection score",
             data: entries.map((entry) => entry.overall),
             borderColor: "#c0392b",
             backgroundColor: "rgba(192,57,43,.08)",
@@ -185,72 +187,51 @@ function WeeklySummary() {
         } catch {}
       });
     };
-  }, [entries, avgScores]);
+  }, [payloadKey, entries.map(entry => entry.date + ":" + entry.overall).join("|")]);
 
   useEffect(() => {
-    if (!entries.length) {
-      setGptRecommendations(FALLBACK_RECOMMENDATIONS);
-      setRecommendationsLoading(false);
-      setRecommendationsError("");
-      return;
-    }
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setGptRecommendations(getLocalRecommendations(avgScores));
+    setSource("local");
+    setRecommendationsError("");
+    setRecommendationsLoading(false);
+  }, [payloadKey]);
 
-    let cancelled = false;
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/chat", { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (!controller.signal.aborted) setAiAvailable(data?.aiAvailable === true); })
+      .catch(() => {});
+    return () => { controller.abort(); requestRef.current?.abort(); };
+  }, []);
 
-    async function fetchRecommendations() {
-      setRecommendationsLoading(true);
-      setRecommendationsError("");
-
-      try {
-        const response = await fetch("/api/chat", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ data: burnoutPayload }),
-        });
-
-        const result = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          throw new Error(result?.error || "Could not load recommendations.");
-        }
-
-        const nextRecommendations = Array.isArray(result?.recommendations)
-          ? result.recommendations
-              .filter((item) => typeof item === "string" && item.trim())
-              .slice(0, 3)
-          : [];
-
-        if (!cancelled) {
-          setGptRecommendations(
-            nextRecommendations.length === 3
-              ? nextRecommendations
-              : FALLBACK_RECOMMENDATIONS
-          );
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setRecommendationsError(
-            error instanceof Error
-              ? error.message
-              : "Could not load recommendations."
-          );
-          setGptRecommendations(FALLBACK_RECOMMENDATIONS);
-        }
-      } finally {
-        if (!cancelled) {
-          setRecommendationsLoading(false);
-        }
+  async function fetchRecommendations() {
+    if (recommendationsLoading) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    setRecommendationsLoading(true);
+    setRecommendationsError("");
+    try {
+      const response = await fetch("/api/chat", { method: "POST", signal: controller.signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scores: avgScores }) });
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) throw new Error(data.message || "AI suggestions are unavailable. Your local suggestions are ready.");
+      if (Array.isArray(data.recommendations) && data.recommendations.length === 3 && data.recommendations.every(item => typeof item === "string" && item.trim() && item.length <= 120)) {
+        setGptRecommendations(data.recommendations);
+        setSource(data.source === "ai" ? "ai" : "local");
+        setRecommendationsError(data.message || "");
       }
+    } catch (error) {
+      if (requestRef.current === controller) setRecommendationsError(controller.signal.aborted ? "The request timed out. Your local suggestions are ready." : error.message);
+    } finally {
+      clearTimeout(timeout);
+      if (requestRef.current === controller) { setRecommendationsLoading(false); requestRef.current = null; }
     }
-
-    fetchRecommendations();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [entries.length, payloadKey]);
+  }
 
   if (!entries.length) {
     return (
@@ -281,25 +262,25 @@ function WeeklySummary() {
 
   const statCards = [
     {
-      label: "7-Day Avg Burnout",
+      label: "7-day reflection score",
       value: `${avgOverall}%`,
       sub: burnoutLevel.text,
       color: burnoutLevel.color,
       large: true,
     },
     {
-      label: "Weakest Category",
+      label: "Area to notice",
       value: `${burnoutResult.weakestCategory.percentage}%`,
       sub: burnoutResult.weakestCategory.label,
       color: "#c0392b",
     },
     {
-      label: "Highest Sign",
+      label: "Highest response",
       value: weakest.icon,
       sub: `${weakest.name} · ${avgScores[weakest.id]}%`,
     },
     {
-      label: "Lowest Sign",
+      label: "Lowest response",
       value: strongest.icon,
       sub: `${strongest.name} · ${avgScores[strongest.id]}%`,
     },
@@ -331,19 +312,20 @@ function WeeklySummary() {
 
       <div className="mb-4 rounded-2xl border border-green-100 bg-white p-5 shadow-sm">
         <h3 className="mb-4 text-sm font-semibold text-gray-700">
-          Burnout trend over the last {entries.length} days
+          Reflection trend · {entries.length} recorded check-in{entries.length === 1 ? "" : "s"}
         </h3>
         <div style={{ position: "relative", height: 190 }}>
-          <canvas ref={lineRef} role="img" aria-label="Burnout trend" />
+          <canvas ref={lineRef} role="img" aria-label="Reflection trend" />
         </div>
+        <details className="mt-3 text-sm text-green-900"><summary>View recorded values</summary><table className="mt-2 w-full text-left"><thead><tr><th>Date</th><th>Reflection score / 100</th></tr></thead><tbody>{entries.map(entry => <tr key={entry.date}><td>{entry.date}</td><td>{entry.overall}</td></tr>)}</tbody></table></details>
       </div>
 
       <div className="mb-4 rounded-2xl border border-green-100 bg-white p-5 shadow-sm">
         <h3 className="mb-4 text-sm font-semibold text-gray-700">
-          Weekly average for each burnout sign
+          Weekly average for each check-in response
         </h3>
         <div style={{ position: "relative", height: QUESTIONS.length * 34 + 60 }}>
-          <canvas ref={barRef} role="img" aria-label="Average burnout signs" />
+          <canvas ref={barRef} role="img" aria-label="Average check-in responses" />
         </div>
       </div>
 
@@ -367,15 +349,17 @@ function WeeklySummary() {
           ))}
         </div>
         <div style={{ position: "relative", height: 250 }}>
-          <canvas ref={radarRef} role="img" aria-label="Burnout radar chart" />
+          <canvas ref={radarRef} role="img" aria-label="Check-in pattern chart" />
         </div>
       </div>
 
       <div className="mb-8 rounded-2xl border border-green-100 bg-white p-5 shadow-sm">
         <h3 className="mb-4 text-sm font-semibold text-gray-700">
-          Gentle recommendations
+          A little care for the week
         </h3>
 
+        <p className="mb-3 text-sm text-green-800">{source === "ai" ? "AI-generated suggestions · review what feels useful to you." : "Generated on this device from your check-ins. No AI request is needed."}</p>
+        {aiAvailable ? <div className="ai-opt-in"><p>Optional: share these twelve weekly averages with Google Gemini for fresh suggestions. Individual entries stay on this device.</p><button type="button" disabled={recommendationsLoading} onClick={fetchRecommendations}>Share averages & ask AI</button></div> : null}
         {recommendationsLoading ? (
           <p className="text-sm text-green-700">Loading recommendations...</p>
         ) : null}

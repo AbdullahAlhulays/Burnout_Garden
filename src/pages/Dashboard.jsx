@@ -63,7 +63,7 @@ function DashboardPage({
                 className="inline-block rounded-full px-5 py-1.5 text-sm font-bold text-white"
                 style={{ background: burnoutLabel.color }}
               >
-                Burnout {burnoutLabel.text} · {overall}%
+                Reflection score · {overall}/100
               </span>
               <span className="rounded-full bg-green-900 px-4 py-1.5 text-sm font-semibold text-white">
                 Garden points: {totalPoints}
@@ -83,7 +83,7 @@ function DashboardPage({
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-sm text-green-900/80">
               <span className="rounded-full bg-green-50 px-4 py-1.5">
-                Weakest category: {burnoutResult.weakestCategory.label} ({burnoutResult.weakestCategory.percentage}%)
+                Area to notice: {burnoutResult.weakestCategory.label} ({burnoutResult.weakestCategory.percentage}%)
               </span>
               <span className="rounded-full bg-emerald-50 px-4 py-1.5">
                 Garden tier: {getGardenTier(totalPoints)}

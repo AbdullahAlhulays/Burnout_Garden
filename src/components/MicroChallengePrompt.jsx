@@ -1,8 +1,10 @@
 import { useEffect } from "react";
+import { useDialog } from "../hooks/useDialog";
 import { saveCommitment } from "../utils/localStorage";
 import { getChallengeForScores } from "../utils/insights";
 
 function MicroChallengePrompt({ scores, onDone }) {
+  const dialogRef = useDialog(true, onDone);
   const challenge = getChallengeForScores(scores);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ function MicroChallengePrompt({ scores, onDone }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" ref={dialogRef} role="dialog" aria-modal="true" aria-label="A small daily commitment" tabIndex={-1}>
       <div className="absolute inset-0 bg-[rgba(9,20,12,0.72)] backdrop-blur-md" />
 
       <div className="relative z-10 w-full max-w-xl rounded-[32px] border border-white/20 bg-white/90 p-8 shadow-2xl">

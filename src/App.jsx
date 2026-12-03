@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Navbar from "./components/Navbar";
 import WateringCanOverlay from "./components/WateringCan";
 import BreatheOverlay from "./components/BreatheOverlay";
@@ -12,11 +12,14 @@ import {
   getGardenProgress,
   getLatestEntry,
   updateGardenSettings,
+  exportJournal,
+  isMemoryOnly,
 } from "./utils/localStorage";
 import { getWeatherMood, needsChallengeForScores } from "./utils/insights";
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState("home");
+  const pages = ["home", "checkin", "dashboard", "weekly"];
+  const [currentPage, setCurrentPage] = useState(() => pages.includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "home");
   const [showWatering, setShowWatering] = useState(false);
   const [latestEntryResult, setLatestEntryResult] = useState(null);
   const [showChallengePrompt, setShowChallengePrompt] = useState(false);
@@ -28,17 +31,41 @@ export default function App() {
   const weatherMood = getWeatherMood(latestEntry?.overall ?? 35);
   const gardenProgress = getGardenProgress(wordleVersion);
 
+  const mainRef = useRef(null);
+  const [storageWarning, setStorageWarning] = useState(isMemoryOnly);
+  const closeBreathe = useCallback(() => setShowBreathe(false), []);
+  const closeWordle = useCallback(() => setShowWordle(false), []);
   useEffect(() => {
-    if (window.Chart) return;
-
-    const script = document.createElement("script");
-    script.src = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js";
-    document.head.appendChild(script);
+    const syncPage = () => {
+      const page = window.location.hash.slice(1) || "home";
+      if (pages.includes(page)) setCurrentPage(page);
+    };
+    window.addEventListener("hashchange", syncPage);
+    window.addEventListener("popstate", syncPage);
+    return () => { window.removeEventListener("hashchange", syncPage); window.removeEventListener("popstate", syncPage); };
   }, []);
+  useEffect(() => {
+    const update = () => setStorageWarning(isMemoryOnly());
+    update();
+    window.addEventListener("garden:storage", update);
+    return () => window.removeEventListener("garden:storage", update);
+  }, []);
+  useEffect(() => {
+    const page = { home: "Home", checkin: "Daily check-in", dashboard: "My garden", weekly: "Weekly reflections" }[currentPage];
+    document.title = page + " · Burnout Garden";
+  }, [currentPage]);
+  function downloadJournal() {
+    const url = URL.createObjectURL(new Blob([exportJournal()], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url; link.download = "burnout-garden-journal.json"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function navigate(page) {
     setCurrentPage(page);
-    window.scrollTo(0, 0);
+    if (window.location.hash !== "#" + page) window.history.pushState(null, "", "#" + page);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
   }
 
   function handleCheckInDone(entry) {
@@ -72,13 +99,15 @@ export default function App() {
   }
 
   return (
-    <div>
+    <div className="garden-app">
       <Navbar
         currentPage={currentPage}
         onNavigate={navigate}
         onOpenBreathe={() => setShowBreathe(true)}
       />
 
+      {storageWarning ? <div className="storage-warning" role="status">Browser storage is unavailable. New changes last only for this session. Download your journal below to keep a copy.</div> : null}
+      <main id="main-content" ref={mainRef} tabIndex={-1}>
       {currentPage === "home" ? (
         <HomePage
           onNavigate={navigate}
@@ -107,6 +136,8 @@ export default function App() {
         <SummaryPage weatherMood={weatherMood} />
       ) : null}
 
+      </main>
+      <footer className="garden-footer"><div><strong>Small steps. A little more room.</strong><p>A personal reflection tool, not a medical assessment. Scores summarize your own responses.</p><details><summary>Your data & privacy</summary><p>Entries, commitments and puzzle progress are stored in this browser. No account or analytics. Optional AI sends only the weekly averages after you choose to share them. AI rate limiting uses a temporary keyed hash of your network address. This device’s other users may be able to read its browser data.</p></details></div><div className="footer-actions"><button type="button" onClick={downloadJournal}>Download my journal ↓</button><a href="https://github.com/AbdullahAlhulays/Burnout_Garden" target="_blank" rel="noreferrer">View source ↗</a></div></footer>
       <button
         type="button"
         onClick={() => setShowWordle(true)}
@@ -136,13 +167,13 @@ export default function App() {
 
       <WordleGameModal
         open={showWordle}
-        onClose={() => setShowWordle(false)}
+        onClose={closeWordle}
         onProgressChange={handleWordleProgressChange}
       />
 
       <BreatheOverlay
         open={showBreathe}
-        onClose={() => setShowBreathe(false)}
+        onClose={closeBreathe}
         weatherMood={weatherMood}
       />
     </div>

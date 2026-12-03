@@ -1,9 +1,25 @@
-import { computeTreeScores, getOverallScore } from "../data/scoring";
-import { getGardenTier } from "../data/gardenTiers";
+import { computeTreeScores, getOverallScore } from "../data/scoring.js";
+import { getGardenTier } from "../data/gardenTiers.js";
 
 const STORAGE_KEY = "burnout_garden_storage_v2";
 const LEGACY_KEY = "burnout_garden_entries";
-const PRESENTATION_RESET_KEY = "burnout_garden_presentation_reset_2026_04_28";
+let memoryOnly = false;
+let memoryStore = null;
+
+export function isMemoryOnly() { return memoryOnly; }
+
+function setMemoryOnly() {
+  if (memoryOnly) return;
+  memoryOnly = true;
+  if (typeof window !== "undefined") queueMicrotask(() => window.dispatchEvent(new Event("garden:storage")));
+}
+
+function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
 
 const DEFAULT_GARDEN_SETTINGS = {
   environmentVariant: "meadow",
@@ -35,24 +51,25 @@ function getToday() {
   return getLocalDateKey();
 }
 
-function getDateOffsetKey(offset) {
-  const date = new Date();
+function getDateOffsetKey(offset, now = new Date()) {
+  const date = new Date(now);
   date.setDate(date.getDate() + offset);
   return getLocalDateKey(date);
 }
 
 function normalizeEntry(entry) {
-  if (!entry || typeof entry !== "object") return null;
+  if (!entry || typeof entry !== "object" || !validDate(entry.date)) return null;
 
-  const scores = entry.scores ?? {};
-  const treeScores = entry.treeScores ?? computeTreeScores(scores);
+  const scores = Object.fromEntries(Object.entries(entry.scores ?? {}).map(([key, value]) => [key, Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0]));
+  const treeScores = computeTreeScores(scores);
 
   return {
     ...entry,
+    answers: entry.answers && typeof entry.answers === "object" && !Array.isArray(entry.answers) ? entry.answers : {},
     scores,
     treeScores,
     overall:
-      typeof entry.overall === "number" ? entry.overall : getOverallScore(scores),
+      Number.isFinite(entry.overall) ? Math.max(0, Math.min(100, entry.overall)) : getOverallScore(scores),
   };
 }
 
@@ -76,11 +93,11 @@ function normalizeStore(raw) {
     entries: (Array.isArray(raw.entries) ? raw.entries : [])
       .map(normalizeEntry)
       .filter(Boolean),
-    commitments: Array.isArray(raw.commitments) ? raw.commitments : [],
+    commitments: Array.isArray(raw.commitments) ? raw.commitments.filter(item => item && validDate(item.date) && typeof item.action === "string") : [],
     wordle: {
-      totalPoints: Math.max(0, Number(raw.wordle?.totalPoints ?? 0) || 0),
-      currentGame: raw.wordle?.currentGame ?? null,
-      history: Array.isArray(raw.wordle?.history) ? raw.wordle.history : [],
+      totalPoints: Number.isFinite(raw.wordle?.totalPoints) ? Math.max(0, Math.floor(raw.wordle.totalPoints)) : 0,
+      currentGame: normalizeGame(raw.wordle?.currentGame),
+      history: Array.isArray(raw.wordle?.history) ? raw.wordle.history.filter(item => item && validDate(item.date) && typeof item.answer === "string" && typeof item.solved === "boolean" && Number.isFinite(item.pointsEarned)) : [],
       settings: {
         ...DEFAULT_GARDEN_SETTINGS,
         ...(raw.wordle?.settings ?? {}),
@@ -89,41 +106,39 @@ function normalizeStore(raw) {
   };
 }
 
-function applyPresentationReset(store) {
-  if (localStorage.getItem(PRESENTATION_RESET_KEY) === "done") return store;
-
-  const resetStore = {
-    ...store,
-    wordle: {
-      ...store.wordle,
-      totalPoints: 0,
-      currentGame: null,
-      history: [],
-    },
-  };
-
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(resetStore));
-  localStorage.setItem(PRESENTATION_RESET_KEY, "done");
-
-  return resetStore;
+function normalizeGame(game) {
+  if (!game || !validDate(game.date) || ![4, 5].includes(game.mode) || typeof game.answer !== "string" ||
+      !/^[a-z]+$/.test(game.answer) || game.answer.length !== game.mode || !Array.isArray(game.guesses) || game.guesses.length > 6 ||
+      game.guesses.some(item => !item || typeof item.guess !== "string" || item.guess.length !== game.mode ||
+        !Array.isArray(item.statuses) || item.statuses.length !== game.mode || item.statuses.some(value => !["hit", "near", "miss"].includes(value)))) return null;
+  return game;
 }
 
 function readStore() {
+  if (memoryOnly) return memoryStore ?? createEmptyStore();
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (parsed) return applyPresentationReset(normalizeStore(parsed));
-
-    const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || "[]");
-    const migrated = applyPresentationReset(normalizeStore(legacy));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-    return migrated;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) { memoryStore = normalizeStore(JSON.parse(saved)); return memoryStore; }
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    memoryStore = legacy ? normalizeStore(JSON.parse(legacy)) : createEmptyStore();
+    if (legacy) writeStore(memoryStore);
+    return memoryStore;
   } catch {
-    return createEmptyStore();
+    // Preserve corrupt/blocked stored data; never overwrite it during rendering.
+    setMemoryOnly();
+    return memoryStore ?? createEmptyStore();
   }
 }
 
 function writeStore(store) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  memoryStore = store;
+  if (memoryOnly) return;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); }
+  catch { setMemoryOnly(); }
+}
+
+export function exportJournal() {
+  return JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), ...readStore() }, null, 2);
 }
 
 function sortByDate(items) {
@@ -168,8 +183,10 @@ function getLatestEntry() {
   return entries.length ? entries[entries.length - 1] : null;
 }
 
-function getLastSevenDays() {
-  return getAllEntries().slice(-7);
+function getLastSevenDays(now = new Date()) {
+  const start = getDateOffsetKey(-6, now);
+  const end = getLocalDateKey(now);
+  return getAllEntries().filter(entry => entry.date >= start && entry.date <= end);
 }
 
 function saveCommitment({ branchId, action, status = "committed" }) {

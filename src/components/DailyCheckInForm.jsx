@@ -25,7 +25,7 @@ function DailyCheckInForm({ onComplete }) {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState(() => {
     if (savedToday) return { ...savedToday.answers };
-    return Object.fromEntries(QUESTIONS.map((question) => [question.id, 0]));
+    return {};
   });
   const [commitmentAnswered, setCommitmentAnswered] = useState(
     !yesterdayCommitment || !!yesterdayCommitment.outcome
@@ -34,7 +34,7 @@ function DailyCheckInForm({ onComplete }) {
   const question = QUESTIONS[step];
   const isLastStep = step === QUESTIONS.length - 1;
   const progress = ((step + 1) / QUESTIONS.length) * 100;
-  const selectedValue = answers[question.id] ?? 0;
+  const selectedValue = answers[question.id];
   const showRecommendation = selectedValue >= 4;
 
   const yesterdayBranchLabel = useMemo(() => {
@@ -57,6 +57,7 @@ function DailyCheckInForm({ onComplete }) {
   }
 
   function handleNext() {
+    if (!Number.isInteger(selectedValue)) return;
     if (!isLastStep) {
       setStep((current) => current + 1);
       return;
@@ -146,7 +147,7 @@ function DailyCheckInForm({ onComplete }) {
           </h3>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3" role="group" aria-label="Choose how often">
           {BURNOUT_ANSWER_OPTIONS.map((option) => {
             const selected = selectedValue === option.value;
 
@@ -155,6 +156,7 @@ function DailyCheckInForm({ onComplete }) {
                 key={option.value}
                 type="button"
                 onClick={() => handleAnswerSelect(option.value)}
+                aria-pressed={selected}
                 className={`rounded-2xl border px-4 py-4 text-sm font-semibold transition ${
                   selected
                     ? "border-green-700 bg-green-700 text-white"
@@ -209,6 +211,7 @@ function DailyCheckInForm({ onComplete }) {
         <button
           type="button"
           onClick={handleNext}
+          disabled={!Number.isInteger(selectedValue)}
           className="rounded-xl bg-green-600 px-8 py-2.5 text-sm font-semibold text-white transition-all hover:-translate-y-0.5 hover:bg-green-800"
         >
           {isLastStep ? "Complete" : "Next →"}

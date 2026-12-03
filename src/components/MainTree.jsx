@@ -23,36 +23,49 @@ function MainTree({
     if (!canvas || !context) return undefined;
 
     let frameId = 0;
-    let running = true;
+    let visible = true;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     const render = (time) => {
-      if (!running) return;
+      if (document.hidden || !visible) return;
 
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
 
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      if (!width || !height) return;
+      if (canvas.width !== Math.round(width * dpr)) canvas.width = Math.round(width * dpr);
+      if (canvas.height !== Math.round(height * dpr)) canvas.height = Math.round(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       context.clearRect(0, 0, width, height);
 
-      const sway = breatheMode ? Math.sin(time / 1300) * 8 : Math.sin(time / 1700) * 3;
-      const boost = breatheMode ? (Math.sin(time / 1000) + 1) / 2 : 0;
+      if (motion.matches) time = 0;
+      const sway = motion.matches ? 0 : breatheMode ? Math.sin(time / 1300) * 8 : Math.sin(time / 1700) * 3;
+      const boost = breatheMode && !motion.matches ? (Math.sin(time / 1000) + 1) / 2 : 0;
 
       context.save();
       context.translate(sway, 0);
       drawTree(context, width / 2, height - 8, width - 12, scoreArray, time, -1, boost);
       context.restore();
 
-      frameId = window.requestAnimationFrame(render);
+      if (!motion.matches) frameId = window.requestAnimationFrame(render);
     };
 
-    frameId = window.requestAnimationFrame(render);
+    const restart = () => { window.cancelAnimationFrame(frameId); frameId = window.requestAnimationFrame(render); };
+    const resize = new ResizeObserver(restart);
+    resize.observe(canvas);
+    const intersection = new IntersectionObserver(entries => { visible = entries[0].isIntersecting; restart(); });
+    intersection.observe(canvas);
+    document.addEventListener("visibilitychange", restart);
+    motion.addEventListener("change", restart);
+    restart();
 
     return () => {
-      running = false;
       window.cancelAnimationFrame(frameId);
+      resize.disconnect();
+      intersection.disconnect();
+      document.removeEventListener("visibilitychange", restart);
+      motion.removeEventListener("change", restart);
     };
   }, [scoreArray, breatheMode]);
 
@@ -79,7 +92,7 @@ function MainTree({
           onUpdateSettings={onUpdateGardenSettings}
         />
       ) : null}
-      <canvas ref={canvasRef} className="tree-canvas" />
+      <canvas ref={canvasRef} className="tree-canvas" role="img" aria-label="A garden tree shaped by your check-in responses. The same scores are available in the garden cards." />
       {ribbonStyle ? (
         <div className="branch-ribbon" style={ribbonStyle}>
           <span />

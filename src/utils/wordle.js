@@ -1,4 +1,4 @@
-import { WORDLE_WORDS } from "../data/wordleWords";
+import { WORDLE_WORDS } from "../data/wordleWords.js";
 
 export const WORDLE_MAX_ATTEMPTS = 6;
 
